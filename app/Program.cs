@@ -25,6 +25,7 @@ namespace WordToGmail
             Application.SetCompatibleTextRenderingDefault(false);
             try
             {
+                Outbox.DeleteLeftovers();
                 if (args.Length == 0)
                 {
                     Application.Run(new MainForm());
@@ -40,8 +41,8 @@ namespace WordToGmail
                 }
                 if (args.Length == 1 && args[0] == "--signout")
                 {
-                    Task.Run(() => GoogleAuth.SignOutAsync()).GetAwaiter().GetResult();
-                    return 0;
+                    // 3 tells the uninstaller that Google could not be reached to cancel the permission.
+                    return Task.Run(() => GoogleAuth.SignOutAsync(CancellationToken.None)).GetAwaiter().GetResult() ? 0 : 3;
                 }
                 Ui.Show("This program is started by Word. To sign in or out, open \"Word to Gmail\" from the Start menu.", MessageBoxIcon.Information);
                 return 2;
@@ -58,7 +59,6 @@ namespace WordToGmail
         {
             try
             {
-                Outbox.DeleteLeftovers();
                 MailRequest mail = MailRequest.Load(folder);
 
                 long total = 0;
@@ -72,7 +72,8 @@ namespace WordToGmail
 
                 status.Report("Creating your Gmail message…");
                 string messageId;
-                using (MemoryStream email = MimeBuilder.Build(mail))
+                // Built off the window's thread, so a large document does not freeze the window.
+                using (MemoryStream email = await Task.Run(() => MimeBuilder.Build(mail), cancel))
                     messageId = await Gmail.CreateDraftAsync(session.AccessToken, email, cancel);
 
                 status.Report("Opening Gmail…");
@@ -82,7 +83,8 @@ namespace WordToGmail
                 }
                 catch (UserMessageException ex)
                 {
-                    throw new UserMessageException(ex.Message + "\n\nYour message is saved: open Gmail and look in Drafts.", ex);
+                    // The draft exists, so this is not a failure: say where it is rather than "try again".
+                    Ui.Show(ex.Message + "\n\nYour message is saved: open Gmail and look in Drafts.", MessageBoxIcon.Information);
                 }
             }
             finally

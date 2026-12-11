@@ -68,17 +68,35 @@ namespace WordToGmail
         /// <summary>Removes the private copy of the document. Failing to do so must never hide the real outcome.</summary>
         public static void Delete(string folder)
         {
-            try { Directory.Delete(folder, true); }
-            catch (IOException) { }
-            catch (UnauthorizedAccessException) { }
+            for (int attempt = 0; attempt < 2; attempt++)
+            {
+                try
+                {
+                    Directory.Delete(folder, true);
+                    return;
+                }
+                catch (DirectoryNotFoundException) { return; }
+                catch (IOException) { }                    // briefly held by a virus scanner, for example
+                catch (UnauthorizedAccessException) { }
+                System.Threading.Thread.Sleep(500);
+            }
         }
 
-        /// <summary>Clears out copies left behind by a run that was interrupted (a day old or more).</summary>
+        /// <summary>
+        /// Clears out copies left behind by a run that was cut short (PC switched off, a crash).
+        /// Runs every time the program starts. An hour is far longer than any run takes, so a
+        /// document that is being sent right now is never touched.
+        /// </summary>
         public static void DeleteLeftovers()
         {
-            if (!Directory.Exists(AppPaths.OutboxFolder)) return;
-            foreach (string folder in Directory.GetDirectories(AppPaths.OutboxFolder))
-                if (Directory.GetCreationTimeUtc(folder) < DateTime.UtcNow.AddDays(-1)) Delete(folder);
+            try
+            {
+                if (!Directory.Exists(AppPaths.OutboxFolder)) return;
+                foreach (string folder in Directory.GetDirectories(AppPaths.OutboxFolder))
+                    if (Directory.GetCreationTimeUtc(folder) < DateTime.UtcNow.AddHours(-1)) Delete(folder);
+            }
+            catch (IOException) { }
+            catch (UnauthorizedAccessException) { }
         }
     }
 

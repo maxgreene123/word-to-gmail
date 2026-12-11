@@ -140,22 +140,32 @@ namespace WordToGmail
             return new Session(accessToken, email);
         }
 
-        /// <summary>Tells Google to cancel this program's access, then forgets it locally.</summary>
-        public static async Task SignOutAsync()
+        /// <summary>
+        /// Forgets the sign-in on this PC, then asks Google to cancel the permission.
+        /// Returns false if Google could not be reached (the PC is signed out either way, but the
+        /// permission then still exists at Google until it is removed there or expires).
+        /// </summary>
+        public static async Task<bool> SignOutAsync(CancellationToken cancel)
         {
             string refreshToken = TokenStore.RefreshToken;
             TokenStore.Delete();
-            if (refreshToken == null) return;
-            try
+            if (refreshToken == null) return true;
+            using (var limit = CancellationTokenSource.CreateLinkedTokenSource(cancel))
             {
-                var request = new HttpRequestMessage(HttpMethod.Post, RevokeEndpoint)
+                limit.CancelAfter(TimeSpan.FromSeconds(20));
+                try
                 {
-                    Content = new FormUrlEncodedContent(new Dictionary<string, string> { { "token", refreshToken } }),
-                };
-                await Http.SendAsync(request, CancellationToken.None);
+                    var request = new HttpRequestMessage(HttpMethod.Post, RevokeEndpoint)
+                    {
+                        Content = new FormUrlEncodedContent(new Dictionary<string, string> { { "token", refreshToken } }),
+                    };
+                    await Http.SendAsync(request, limit.Token);
+                    return true;
+                }
+                catch (GoogleException) { return true; }             // Google says it is no longer valid
+                catch (UserMessageException) { return false; }       // offline
+                catch (OperationCanceledException) { return false; } // too slow, or cancelled
             }
-            catch (GoogleException) { }         // already cancelled at Google
-            catch (UserMessageException) { }    // offline: the local copy is gone, which is what matters here
         }
 
         /// <summary>The PKCE challenge for a verifier (RFC 7636): base64url(SHA-256(verifier)).</summary>
@@ -190,11 +200,18 @@ namespace WordToGmail
                     byte[] body = Encoding.UTF8.GetBytes(
                         "<!doctype html><meta charset=utf-8><title>Word to Gmail</title>" +
                         "<body style=\"font:20px Segoe UI,sans-serif;margin:4em\">" + page);
-                    context.Response.StatusCode = ours ? 200 : 404;
-                    context.Response.ContentType = "text/html; charset=utf-8";
-                    context.Response.ContentLength64 = body.Length;
-                    await context.Response.OutputStream.WriteAsync(body, 0, body.Length);
-                    context.Response.Close();
+                    try
+                    {
+                        context.Response.StatusCode = ours ? 200 : 404;
+                        context.Response.ContentType = "text/html; charset=utf-8";
+                        context.Response.ContentLength64 = body.Length;
+                        await context.Response.OutputStream.WriteAsync(body, 0, body.Length);
+                        context.Response.Close();
+                    }
+                    catch (Exception ex) when (ex is HttpListenerException || ex is ObjectDisposedException || ex is System.IO.IOException)
+                    {
+                        // The browser went away before reading the page. The sign-in answer itself is already in hand.
+                    }
 
                     if (!ours) continue;
                     if (error != null)

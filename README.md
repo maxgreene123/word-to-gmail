@@ -13,7 +13,7 @@ It is deliberately small: about 1,500 lines of code plus tests, no third-party l
 | What is stored on the PC | One sign-in token in `%LOCALAPPDATA%\WordToGmail\token.bin`, encrypted by Windows so only that Windows user can use it. |
 | Sending | It only ever creates a **draft** and opens it. Nothing is sent until you press Send in Gmail. |
 | Where data goes | Only to Google (`oauth2.googleapis.com` and `gmail.googleapis.com`), over HTTPS. No other server, no analytics, no update checks. |
-| The document | Copied to a private folder for the few seconds it takes to upload, then deleted, whether or not the upload worked. |
+| The document | Copied to a private folder for the few seconds it takes to upload, then deleted, whether or not the upload worked. If the PC is switched off in the middle, the leftover copy is deleted the next time the program runs. |
 | Installation | Everything goes into `Documents\Word to Gmail` and applies to your Windows account only. No administrator rights are used and nothing system-wide is changed. |
 
 To take the permission away at any time: open **Word to Gmail** from the Start menu and click **Sign out**, or remove it at <https://myaccount.google.com/connections>.
@@ -44,9 +44,14 @@ Google requires every program that uses Gmail to be registered. You register you
 
 If your Workspace administrator restricts third-party apps, they need to mark this app as trusted in the Admin console (Security → API controls).
 
-**For a personal @gmail.com account** the steps are the same, except: Audience is **External**, and afterwards press **Publish app** (otherwise sign-in expires every 7 days). The first sign-in then shows "Google hasn't verified this app": choose **Advanced → Go to Word to Gmail**. That warning is expected for a private app.
+**For a personal @gmail.com account** (or when the project belongs to a different account than the one that will sign in) the steps are the same, except that Audience has to be **External**. An External project starts in *Testing* mode, where only listed test users can sign in and every sign-in expires after 7 days. To make it permanent:
 
-**If sign-in says "Access blocked: Word to Gmail has not completed the Google verification process" (Error 403: access_denied):** the project's Audience is External and still in *Testing*, and the account signing in is not on its list of test users. In the Google Cloud console open **Google Auth Platform → Audience** and either press **Publish app** (recommended: sign-in then works for any account and does not expire), or add the address under **Test users** (sign-in then has to be repeated every 7 days). Then click Sign in again.
+1. On the **Branding** page fill in the home page (`https://github.com/<you>/word-to-gmail`), the privacy policy link (`https://github.com/<you>/word-to-gmail/blob/main/PRIVACY.md`) and the authorized domain `github.com`. Terms of service can stay empty.
+2. On the **Audience** page press **Publish app**. Do not submit it for verification; that is only for public apps.
+
+The first sign-in then shows "Google hasn't verified this app": choose **Advanced → Go to Word to Gmail**. That warning is expected for a private app.
+
+**If sign-in says "Access blocked: Word to Gmail has not completed the Google verification process" (Error 403: access_denied):** the project is still in *Testing* and the account signing in is not on its list of test users. Either publish it as above, or, for a quick test, add the address under **Audience → Test users** (that sign-in expires after 7 days). Then click Sign in again.
 
 Keep `client.json` private. It identifies your Google Cloud project; it is not a password and gives no access to mail by itself. The program only reads two values from it and always signs in at Google's own fixed addresses, so the file cannot send a sign-in anywhere else.
 
@@ -62,7 +67,7 @@ The installer copies everything, including `client.json`, into **`Documents\Word
 
 `install.ps1` is short and says at the top exactly what it changes. In brief: it copies the program to `Documents\Word to Gmail`, registers it for your Windows account as a mail program, and makes it **your default mail program for "send as attachment"** (your previous choice is remembered and restored on removal). It picks the 64-bit or 32-bit DLL to match the Word that is installed.
 
-Because the program lives in your Documents folder, do not move, rename or delete that folder: Word would no longer find it. If Documents is backed up by OneDrive, the folder is backed up with it, which does no harm.
+Because the program lives in your Documents folder, do not move, rename or delete that folder: Word would no longer find it. If you later switch OneDrive backup of the Documents folder on or off, Windows moves the folder: run `Install.cmd` again afterwards so that Word finds it in its new place.
 
 ## Using it
 
@@ -70,9 +75,16 @@ In Word: **Share → Attach a copy instead → Word document** (or **PDF**). Aft
 
 Attachments are limited to 25 MB by Gmail.
 
+## Signing out or turning it off
+
+Open **Word to Gmail** from the Start menu. The window has two switches:
+
+- **Sign out** forgets the Gmail sign-in on this PC and asks Google to cancel the permission. If Google cannot be reached at that moment (no internet), the window says so and tells you where to cancel it yourself. Sign in again whenever you like.
+- **Turn off** hands "Attach a copy" back to the mail program Word used before (for example Outlook), without removing anything. **Turn on** switches it back. Close and reopen Word after changing this.
+
 ## Removing it
 
-**Settings → Apps → Installed apps → Word to Gmail → Uninstall**, or run `Uninstall.cmd` in `Documents\Word to Gmail`. This signs out (cancelling the permission at Google), restores the previous default mail program, and deletes the program, its registry entries and its data folder. Your `client.json` is left in `Documents\Word to Gmail`; delete it yourself if you no longer want it.
+**Settings → Apps → Installed apps → Word to Gmail → Uninstall**, or run `Uninstall.cmd` in `Documents\Word to Gmail`. This signs out (asking Google to cancel the permission), restores the previous default mail program, and deletes the program, its registry entries and its data folder. Your `client.json` is left in `Documents\Word to Gmail`; delete it yourself if you no longer want it.
 
 ## Building from source
 

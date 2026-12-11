@@ -40,7 +40,7 @@ foreach ($arch in 'x64', 'x86') {
 # --- WordToGmail.exe (.NET Framework 4.8, part of Windows 10 and 11) ---
 $references = 'mscorlib', 'System', 'System.Core', 'System.Net.Http', 'System.Web.Extensions',
     'System.Security', 'System.Windows.Forms', 'System.Drawing' | ForEach-Object { "/reference:$framework\$_.dll" }
-$common = @('/nologo', '/noconfig', '/nostdlib+', '/optimize+', '/deterministic+', '/warnaserror+', '/platform:anycpu') + $references
+$common = @('/nologo', '/noconfig', '/nostdlib+', '/optimize+', '/deterministic+', '/warnaserror+', '/platform:anycpu', '/codepage:65001') + $references
 $appSources = (Get-ChildItem "$root\app\*.cs").FullName
 
 & $csc @common /target:winexe "/win32manifest:$root\app\app.manifest" "/out:$dist\WordToGmail.exe" $appSources
@@ -64,12 +64,18 @@ foreach ($arch in 'x64', 'x86') {
     if ($LASTEXITCODE -ne 0) { throw "DLL tests failed ($arch)." }
 }
 
-Copy-Item "$root\install\*", "$root\README.md" $dist -ErrorAction SilentlyContinue
+# Exactly these files go into the download; nothing else that happens to be lying around.
+foreach ($file in 'install\Install.cmd', 'install\install.ps1', 'install\Uninstall.cmd', 'install\uninstall.ps1', 'README.md') {
+    Copy-Item -LiteralPath (Join-Path $root $file) -Destination $dist
+}
 
 if ($Zip) {
     $zipPath = Join-Path $root 'WordToGmail.zip'
     Remove-Item $zipPath -ErrorAction SilentlyContinue
-    Compress-Archive -Path "$dist\*" -DestinationPath $zipPath
+    # A client.json belongs to one person's Google Cloud project and must never be shipped,
+    # even if one was dropped into .\dist while testing.
+    $contents = Get-ChildItem $dist | Where-Object { $_.Name -notlike 'client*.json' }
+    Compress-Archive -Path $contents.FullName -DestinationPath $zipPath
     "SHA-256 of WordToGmail.zip: " + (Get-FileHash $zipPath -Algorithm SHA256).Hash
 }
 "Build finished: $dist"

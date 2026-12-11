@@ -38,6 +38,23 @@ namespace WordToGmail
         }
 
         public static Font Font { get { return SystemFonts.MessageBoxFont; } }
+
+        // Window layouts below are written for a normal display (100% scaling, standard text
+        // size, where the system font is 16 pixels high) and multiplied up here. Going by the
+        // font's real height covers both Windows settings that enlarge things: display scaling
+        // (125%, 150%, 200%...) and Accessibility > Text size.
+        static float scale;
+
+        public static int Scale(int pixels)
+        {
+            if (scale == 0)
+                using (Graphics screen = Graphics.FromHwnd(IntPtr.Zero))
+                    scale = Math.Max(screen.DpiX / 96f, Font.GetHeight(screen) / 16f);
+            return (int)Math.Round(pixels * scale);
+        }
+
+        public static Point At(int x, int y) { return new Point(Scale(x), Scale(y)); }
+        public static Size Area(int width, int height) { return new Size(Scale(width), Scale(height)); }
     }
 
     /// <summary>"Creating your Gmail draft..." with a Cancel button.</summary>
@@ -55,17 +72,16 @@ namespace WordToGmail
             this.work = work;
             Text = Ui.Title;
             Font = Ui.Font;
-            AutoScaleDimensions = new SizeF(96F, 96F);
-            AutoScaleMode = AutoScaleMode.Dpi;
-            ClientSize = new Size(440, 150);
+            AutoScaleMode = AutoScaleMode.None;
+            ClientSize = Ui.Area(440, 150);
             FormBorderStyle = FormBorderStyle.FixedDialog;
             MaximizeBox = MinimizeBox = false;
             StartPosition = FormStartPosition.CenterScreen;
             TopMost = true;
 
-            label = new Label { Text = text, Location = new Point(20, 18), Size = new Size(400, 48) };
-            var bar = new ProgressBar { Style = ProgressBarStyle.Marquee, Location = new Point(20, 72), Size = new Size(400, 18) };
-            var button = new Button { Text = "Cancel", Location = new Point(330, 106), Size = new Size(90, 30) };
+            label = new Label { Text = text, Location = Ui.At(20, 18), Size = Ui.Area(400, 48) };
+            var bar = new ProgressBar { Style = ProgressBarStyle.Marquee, Location = Ui.At(20, 72), Size = Ui.Area(400, 18) };
+            var button = new Button { Text = "Cancel", Location = Ui.At(330, 106), Size = Ui.Area(90, 30) };
             button.Click += (sender, e) => Close();
             Controls.AddRange(new Control[] { label, bar, button });
             CancelButton = button;
@@ -75,6 +91,11 @@ namespace WordToGmail
         {
             base.OnShown(e);
             Activate();
+            // Always-on-top only long enough to appear in front of Word; after that it must not
+            // sit over the browser while the person signs in to Google.
+            var front = new System.Windows.Forms.Timer { Interval = 1500 };
+            front.Tick += (sender, args) => { front.Dispose(); if (!IsDisposed) TopMost = false; };
+            front.Start();
             try
             {
                 await work(new Progress<string>(text => label.Text = text), cancel.Token);
@@ -100,59 +121,92 @@ namespace WordToGmail
         }
     }
 
-    /// <summary>The window shown when the program is opened from the Start menu.</summary>
+    /// <summary>The window shown when the program is opened from the Start menu: sign in or out, turn on or off.</summary>
     sealed class MainForm : Form
     {
-        readonly Label status;
-        readonly Button signIn, signOut;
+        readonly Label account, power, note;
+        readonly Button signIn, signOut, turnOn, turnOff;
 
         public MainForm()
         {
             Text = Ui.Title;
             Font = Ui.Font;
-            AutoScaleDimensions = new SizeF(96F, 96F);
-            AutoScaleMode = AutoScaleMode.Dpi;
-            ClientSize = new Size(460, 210);
+            AutoScaleMode = AutoScaleMode.None;
+            ClientSize = Ui.Area(460, 312);
             FormBorderStyle = FormBorderStyle.FixedDialog;
             MaximizeBox = false;
             StartPosition = FormStartPosition.CenterScreen;
+            var bold = new Font(Ui.Font, FontStyle.Bold);
 
             var help = new Label
             {
                 Text = "In Word, choose Share, then \"Attach a copy instead\".\n" +
                        "A new Gmail message opens in your browser with the document attached, ready to address and send.",
-                Location = new Point(20, 18),
-                Size = new Size(420, 70),
+                Location = Ui.At(20, 18),
+                Size = Ui.Area(420, 66),
             };
-            status = new Label { Location = new Point(20, 98), Size = new Size(420, 44), Font = new Font(Ui.Font, FontStyle.Bold) };
-            signIn = new Button { Text = "Sign in to Gmail", Location = new Point(20, 158), Size = new Size(150, 32) };
-            signOut = new Button { Text = "Sign out", Location = new Point(20, 158), Size = new Size(150, 32) };
-            var close = new Button { Text = "Close", Location = new Point(350, 158), Size = new Size(90, 32) };
+
+            account = new Label { Location = Ui.At(20, 98), Size = Ui.Area(420, 22), Font = bold };
+            signIn = new Button { Text = "Sign in to Gmail", Location = Ui.At(20, 124), Size = Ui.Area(150, 30) };
+            signOut = new Button { Text = "Sign out", Location = Ui.At(20, 124), Size = Ui.Area(150, 30) };
+
+            power = new Label { Location = Ui.At(20, 176), Size = Ui.Area(420, 22), Font = bold };
+            turnOn = new Button { Text = "Turn on", Location = Ui.At(20, 202), Size = Ui.Area(150, 30) };
+            turnOff = new Button { Text = "Turn off", Location = Ui.At(20, 202), Size = Ui.Area(150, 30) };
+
+            note = new Label { Location = Ui.At(20, 250), Size = Ui.Area(310, 50) };
+            var close = new Button { Text = "Close", Location = Ui.At(350, 266), Size = Ui.Area(90, 30) };
 
             signIn.Click += (sender, e) =>
             {
-                Ui.RunWithProgress("Opening your browser…", (progress, cancel) => GoogleAuth.SignInAsync(progress, cancel));
+                Ui.RunWithProgress("Opening your browser\u2026", (progress, cancel) => GoogleAuth.SignInAsync(progress, cancel));
                 Activate();
-                ShowStatus(null);
+                ShowState("");
             };
             signOut.Click += (sender, e) =>
             {
-                Ui.RunWithProgress("Signing out…", (progress, cancel) => GoogleAuth.SignOutAsync());
-                ShowStatus("Signed out. This PC can no longer create Gmail drafts until you sign in again.");
+                bool cancelled = true;
+                Ui.RunWithProgress("Signing out\u2026", async (progress, cancel) => cancelled = await GoogleAuth.SignOutAsync(cancel));
+                ShowState(cancelled
+                    ? "Signed out. Google has cancelled this PC's permission."
+                    : "Signed out on this PC. Google could not be reached: to cancel the permission, visit myaccount.google.com/connections");
             };
+            turnOn.Click += (sender, e) => Switch(Registration.TurnOn);
+            turnOff.Click += (sender, e) => Switch(Registration.TurnOff);
             close.Click += (sender, e) => Close();
 
-            Controls.AddRange(new Control[] { help, status, signIn, signOut, close });
+            Controls.AddRange(new Control[] { help, account, signIn, signOut, power, turnOn, turnOff, note, close });
             AcceptButton = close;
-            ShowStatus(null);
+            ShowState("");
         }
 
-        void ShowStatus(string message)
+        void Switch(Action change)
+        {
+            try
+            {
+                change();
+                ShowState("If Word is open, close it and open it again for this to take effect.");
+            }
+            catch (Exception ex) when (ex is UnauthorizedAccessException || ex is System.Security.SecurityException || ex is System.IO.IOException)
+            {
+                Ui.ShowError(new UserMessageException("Windows did not allow the setting to be changed.", ex));
+            }
+        }
+
+        void ShowState(string message)
         {
             string email = TokenStore.Email;
-            status.Text = message ?? (email != null ? "Signed in as " + email : "Not signed in yet.");
+            account.Text = email != null ? "Signed in as " + email : "Not signed in yet.";
             signIn.Visible = email == null;
             signOut.Visible = email != null;
+
+            bool installed = Registration.IsInstalled, on = Registration.IsOn;
+            power.Text = !installed ? "Not installed for this Windows account yet. Run Install.cmd."
+                : on ? "On: Word sends attached copies to Gmail."
+                : "Off: Word uses the mail program it used before.";
+            turnOn.Visible = installed && !on;
+            turnOff.Visible = installed && on;
+            note.Text = message;
         }
     }
 }

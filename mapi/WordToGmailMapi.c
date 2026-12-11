@@ -39,16 +39,28 @@ BOOL WINAPI DllMain(HINSTANCE module, DWORD reason, LPVOID reserved)
 
 /* ---------- small helpers ---------- */
 
+/* Converts a non-Unicode string from the calling program. Word passes UTF-8 here (so that
+   accented file names survive), although this old interface officially uses the system's
+   own code page. So: read it as UTF-8 if it is strictly valid UTF-8, and in
+   the system code page otherwise. Accented text in a system code page is practically
+   never valid UTF-8, so the two do not get confused. */
 static wchar_t *ToWide(HANDLE heap, const char *text)
 {
+    UINT codePage = CP_UTF8;
+    DWORD flags = MB_ERR_INVALID_CHARS;
     int count;
     wchar_t *wide;
     if (!text) return NULL;
-    count = MultiByteToWideChar(CP_ACP, 0, text, -1, NULL, 0);
+    count = MultiByteToWideChar(codePage, flags, text, -1, NULL, 0);
+    if (count <= 0) {
+        codePage = CP_ACP;
+        flags = 0;
+        count = MultiByteToWideChar(codePage, flags, text, -1, NULL, 0);
+    }
     if (count <= 0) return NULL;
     wide = (wchar_t *)HeapAlloc(heap, 0, (SIZE_T)count * sizeof(wchar_t));
     if (!wide) return NULL;
-    if (!MultiByteToWideChar(CP_ACP, 0, text, -1, wide, count)) return NULL;
+    if (!MultiByteToWideChar(codePage, flags, text, -1, wide, count)) return NULL;
     return wide;
 }
 
@@ -93,6 +105,7 @@ static BOOL IsDeviceName(const wchar_t *name)
     static const wchar_t *const reserved[] = { L"CON", L"PRN", L"AUX", L"NUL", L"COM", L"LPT" };
     size_t stem = 0, i;
     while (name[stem] && name[stem] != L'.') stem++;
+    while (stem > 0 && name[stem - 1] == L' ') stem--;   /* "NUL .txt" is still the NUL device */
     for (i = 0; i < ARRAYSIZE(reserved); i++) {
         size_t len = i < 4 ? 3 : 4;            /* COM1..COM9, LPT1..LPT9 */
         if (stem != len || CompareStringOrdinal(name, 3, reserved[i], 3, TRUE) != CSTR_EQUAL) continue;

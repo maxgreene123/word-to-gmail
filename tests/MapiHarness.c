@@ -63,7 +63,7 @@ int wmain(int argc, wchar_t **argv)
     wideRecipients[2].ulRecipClass = MAPI_BCC; wideRecipients[2].lpszAddress = L"carol@example.com";
     wideFiles[0].lpszPathName = argv[2]; wideFiles[0].lpszFileName = L"..\\..\\evil\\Contrat \x00e9t\x00e9 \"final\"?.docx";
     wideFiles[1].lpszPathName = argv[2];
-    wideFiles[2].lpszPathName = argv[2]; wideFiles[2].lpszFileName = L"NUL.txt";
+    wideFiles[2].lpszPathName = argv[2]; wideFiles[2].lpszFileName = L"NUL .txt";
     wide.nRecipCount = 3; wide.lpRecips = wideRecipients;
     wide.nFileCount = 3;  wide.lpFiles = wideFiles;
     Expect("MAPISendMailW", SUCCESS_SUCCESS, sendW(0, 0, &wide, MAPI_DIALOG, 0));
@@ -79,6 +79,17 @@ int wmain(int argc, wchar_t **argv)
     ansi.nRecipCount = 1; ansi.lpRecips = &ansiRecipient;
     ansi.nFileCount = 1;  ansi.lpFiles = &ansiFile;
     Expect("MAPISendMail", SUCCESS_SUCCESS, sendA(0, 0, &ansi, MAPI_DIALOG, 0));
+
+    /* 2b. What Word really does: the non-Unicode call, but with the text in UTF-8. */
+    ansi.lpszSubject = "case-u M\xC3\xA9moire \xE2\x80\x93 x";
+    ansiFile.lpszFileName = "M\xC3\xA9moire \xE2\x80\x93 final.docx";
+    Expect("MAPISendMail with UTF-8 text", SUCCESS_SUCCESS, sendA(0, 0, &ansi, MAPI_DIALOG, 0));
+
+    /* 2c. What older programs do: the same call with text in the system code page
+           (here e-acute as the single byte E9, which is not valid UTF-8). */
+    ansi.lpszSubject = "case-l caf\xE9";
+    ansiFile.lpszFileName = "caf\xE9.docx";
+    Expect("MAPISendMail with code-page text", SUCCESS_SUCCESS, sendA(0, 0, &ansi, MAPI_DIALOG, 0));
 
     /* 3. "Send these documents": two paths and two names separated by ';'. */
     sprintf_s(twoPaths, sizeof twoPaths, "%s;%s", samplePath, samplePath);

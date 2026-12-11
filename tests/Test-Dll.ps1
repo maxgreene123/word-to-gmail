@@ -19,14 +19,14 @@ Remove-Item "$Layout\started-*.txt" -ErrorAction SilentlyContinue
 & $Harness "$Layout\$Arch\WordToGmailMapi.dll" $sample
 Check ($LASTEXITCODE -eq 0) "the harness reported a problem (exit code $LASTEXITCODE)"
 
-# The DLL starts the helper without waiting for it, so give the three stand-ins a moment.
+# The DLL starts the helper without waiting for it, so give the five stand-ins a moment.
 $deadline = (Get-Date).AddSeconds(30)
 do {
     $started = @(Get-ChildItem "$Layout\started-*.txt")
-    if ($started.Count -ge 3) { break }
+    if ($started.Count -ge 5) { break }
     Start-Sleep -Milliseconds 200
 } while ((Get-Date) -lt $deadline)
-Check ($started.Count -eq 3) "expected the helper to be started 3 times, saw $($started.Count)"
+Check ($started.Count -eq 5) "expected the helper to be started 5 times, saw $($started.Count)"
 
 $folders = @{}
 foreach ($file in $started) {
@@ -51,7 +51,7 @@ if ($w) {
     Check ((Read-Utf8 "$w\bcc.txt") -ceq "carol@example.com`n") 'bcc.txt'
     Check ((Get-Names "$w\a0") -ceq "Contrat ${e}t$e _final__.docx") "a0 holds: $(Get-Names "$w\a0")"
     Check ((Get-Names "$w\a1") -ceq 'sample file.docx') "a1 holds: $(Get-Names "$w\a1")"
-    Check ((Get-Names "$w\a2") -ceq '_UL.txt') "a2 holds: $(Get-Names "$w\a2")"
+    Check ((Get-Names "$w\a2") -ceq '_UL .txt') "a2 holds: $(Get-Names "$w\a2")"
     Check (-not (Test-Path "$w\a3")) 'unexpected fourth attachment'
     $copy = Join-Path "$w\a0" (Get-Names "$w\a0")
     Check ((Get-FileHash -LiteralPath $copy).Hash -eq (Get-FileHash -LiteralPath $sample).Hash) 'the copied attachment differs from the original'
@@ -65,6 +65,18 @@ if ($a) {
     Check ((Read-Utf8 "$a\to.txt") -ceq "dave@example.com`n") 'non-Unicode to.txt'
     Check ((Get-Names "$a\a0") -ceq 'ansi name.pdf') "non-Unicode a0 holds: $(Get-Names "$a\a0")"
 }
+
+# 2b. Non-Unicode call carrying UTF-8, which is what Word really sends
+$dash = [string][char]0x2013
+$w8 = $folders["case-u M${e}moire $dash x`n"]
+Check $w8 'the UTF-8 request was not found (UTF-8 text must be read as UTF-8)'
+if ($w8) { Check ((Get-Names "$w8\a0") -ceq "M${e}moire $dash final.docx") "UTF-8 a0 holds: $(Get-Names "$w8\a0")" }
+
+# 2c. Non-Unicode call in the system code page (e-acute as the byte E9)
+$accent = [Text.Encoding]::Default.GetString([byte[]](0xE9))
+$l = $folders["case-l caf$accent`n"]
+Check $l 'the code-page request was not found (text that is not UTF-8 must be read in the system code page)'
+if ($l) { Check ((Get-Names "$l\a0") -ceq "caf$accent.docx") "code-page a0 holds: $(Get-Names "$l\a0")" }
 
 # 3. MAPISendDocuments
 $d = $folders["`n"]
