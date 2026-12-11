@@ -246,7 +246,9 @@ namespace WordToGmail
 
     /// <summary>
     /// The Google Cloud "OAuth client" this copy of the program signs in through.
-    /// It comes from client.json in the install folder, never from the source code.
+    /// It comes from client.json in the user's Documents\Word to Gmail folder, never from the
+    /// source code. The file only names the Google Cloud project: where sign-in data is sent
+    /// is fixed in GoogleAuth above, so editing the file cannot redirect it.
     /// </summary>
     sealed class ClientConfig
     {
@@ -256,7 +258,7 @@ namespace WordToGmail
         {
             if (!File.Exists(AppPaths.ClientFile))
                 throw new UserMessageException("Setup is not finished: the file client.json is missing from\n"
-                    + AppDomain.CurrentDomain.BaseDirectory + "\n\nSee the README for how to create it.");
+                    + Path.GetDirectoryName(AppPaths.ClientFile) + "\n\nSee the README for how to create it.");
 
             Dictionary<string, object> installed = Json.Parse(File.ReadAllText(AppPaths.ClientFile)).Child("installed");
             var config = new ClientConfig { Id = installed.Text("client_id"), Secret = installed.Text("client_secret") };

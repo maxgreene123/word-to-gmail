@@ -2,6 +2,7 @@
 #
 # Part 1 runs as you (the person who uses Word):
 #   - makes "Word to Gmail" your default mail program for "send as attachment"
+#   - creates the folder Documents\Word to Gmail, which is where client.json goes
 # Part 2 asks for administrator approval and then:
 #   - copies the program to C:\Program Files\WordToGmail (only administrators can change files there)
 #   - tells Windows that a mail program called "Word to Gmail" exists, and where its DLL is
@@ -27,10 +28,6 @@ try {
         foreach ($file in 'WordToGmail.exe', 'x64\WordToGmailMapi.dll', 'x86\WordToGmailMapi.dll', 'uninstall.ps1', 'Uninstall.cmd') {
             if (-not (Test-Path (Join-Path $source $file))) { throw "The file $file is missing. Extract the whole zip file first, then run Install.cmd again." }
         }
-        if (-not (Test-Path (Join-Path $source 'client.json')) -and -not (Test-Path (Join-Path $target 'client.json'))) {
-            throw "client.json is missing.`nPut the client.json file from Google Cloud into this folder:`n  $source`nthen run Install.cmd again. The README explains how to create it."
-        }
-
         Write-Host 'Windows will now ask for permission to install. Choose Yes.'
         $arguments = "-NoProfile -ExecutionPolicy Bypass -File `"$PSCommandPath`" -Machine"
         try { $elevated = Start-Process $powershell -ArgumentList $arguments -Verb RunAs -Wait -PassThru }
@@ -46,10 +43,25 @@ try {
             $mail.SetValue('', $clientName)
         }
 
+        # client.json (from Google Cloud) lives in Documents\Word to Gmail. If it was put next to
+        # Install.cmd instead, copy it there; a file already in Documents is never overwritten.
+        $documents = Join-Path ([Environment]::GetFolderPath('MyDocuments')) 'Word to Gmail'
+        New-Item -ItemType Directory -Force $documents | Out-Null
+        if (-not (Test-Path "$documents\client.json") -and (Test-Path "$source\client.json")) {
+            Copy-Item "$source\client.json" $documents
+        }
+
         Write-Host ''
-        Write-Host 'Installed. A small window will open: click "Sign in to Gmail" once.'
-        Write-Host 'If Word is open, close it and open it again.'
-        Start-Process (Join-Path $target 'WordToGmail.exe')
+        Write-Host 'Installed. If Word is open, close it and open it again.'
+        if (Test-Path "$documents\client.json") {
+            Write-Host 'A small window will open: click "Sign in to Gmail" once.'
+            Start-Process (Join-Path $target 'WordToGmail.exe')
+        } else {
+            Write-Host 'One step is left: put the client.json file from Google Cloud into this folder' -ForegroundColor Yellow
+            Write-Host "  $documents" -ForegroundColor Yellow
+            Write-Host 'then open "Word to Gmail" from the Start menu and click "Sign in to Gmail".' -ForegroundColor Yellow
+            Start-Process explorer.exe $documents
+        }
         exit 0
     }
 
@@ -60,7 +72,6 @@ try {
         Copy-Item "$source\x64\WordToGmailMapi.dll" "$target\x64" -Force
         Copy-Item "$source\x86\WordToGmailMapi.dll" "$target\x86" -Force
     } catch { throw "Could not copy the program files. Close Word (and any other Office program) and run Install.cmd again.`n$_" }
-    if (Test-Path "$source\client.json") { Copy-Item "$source\client.json" $target -Force }
     if (Test-Path "$source\README.md") { Copy-Item "$source\README.md" $target -Force }
     Get-ChildItem $target -Recurse -File | Unblock-File
 

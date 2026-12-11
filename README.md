@@ -46,14 +46,14 @@ If your Workspace administrator restricts third-party apps, they need to mark th
 
 **For a personal @gmail.com account** the steps are the same, except: Audience is **External**, and afterwards press **Publish app** (otherwise sign-in expires every 7 days). The first sign-in then shows "Google hasn't verified this app": choose **Advanced → Go to Word to Gmail**. That warning is expected for a private app.
 
-Keep `client.json` private. It identifies your Google Cloud project; it is not a password and gives no access to mail by itself.
+Keep `client.json` private. It identifies your Google Cloud project; it is not a password and gives no access to mail by itself. The program only reads two values from it and always signs in at Google's own fixed addresses, so the file cannot send a sign-in anywhere else.
 
 ## Setup, part 2: install
 
 1. Download `WordToGmail.zip` from the [Releases](../../releases) page and extract it (right-click → Extract All).
-2. Put your `client.json` in the extracted folder, next to `Install.cmd`.
+2. Put your `client.json` in a folder called **`Word to Gmail`** inside **Documents** (so the file is `Documents\Word to Gmail\client.json`). Create the folder if it is not there yet.
 3. Double-click **`Install.cmd`** and approve the Windows prompt. Windows may first show "Windows protected your PC" because the files are not code-signed: choose **More info → Run anyway**.
-4. A small window opens. Click **Sign in to Gmail**, sign in on Google's page, and allow the permission.
+4. A small window opens. Click **Sign in to Gmail**, sign in on Google's page, and allow the permission. (If `client.json` was not in place yet, the installer opens the `Documents\Word to Gmail` folder instead: put the file there, then open **Word to Gmail** from the Start menu.)
 5. Close Word if it was open, and open it again.
 
 `install.ps1` is short and says at the top exactly what it changes. In brief: it copies the program to `C:\Program Files\WordToGmail`, registers it with Windows as a mail program, and makes it **your default mail program for "send as attachment"** (your previous choice is remembered and restored on removal).
@@ -66,7 +66,7 @@ Attachments are limited to 25 MB by Gmail.
 
 ## Removing it
 
-**Settings → Apps → Installed apps → Word to Gmail → Uninstall**, or run `Uninstall.cmd` in `C:\Program Files\WordToGmail`. This signs out (cancelling the permission at Google), restores the previous default mail program, and deletes the program, its registry entries and its data folder.
+**Settings → Apps → Installed apps → Word to Gmail → Uninstall**, or run `Uninstall.cmd` in `C:\Program Files\WordToGmail`. This signs out (cancelling the permission at Google), restores the previous default mail program, and deletes the program, its registry entries and its data folder. The `Documents\Word to Gmail` folder with your `client.json` is yours and is left alone; delete it yourself if you no longer want it.
 
 ## Building from source
 

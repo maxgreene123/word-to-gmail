@@ -17,8 +17,9 @@ namespace WordToGmail
         /// <summary>The encrypted Google sign-in for this Windows user.</summary>
         public static readonly string TokenFile = Path.Combine(DataFolder, "token.bin");
 
-        /// <summary>The OAuth client file downloaded from Google Cloud, placed next to the exe at install.</summary>
-        public static readonly string ClientFile = Path.Combine(AppDomain.CurrentDomain.BaseDirectory, "client.json");
+        /// <summary>The OAuth client file downloaded from Google Cloud: Documents\Word to Gmail\client.json.</summary>
+        public static readonly string ClientFile = Path.Combine(
+            Environment.GetFolderPath(Environment.SpecialFolder.MyDocuments), "Word to Gmail", "client.json");
     }
 
     /// <summary>An error whose message is written for the person at the keyboard and shown as-is.</summary>
