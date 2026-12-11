@@ -1,0 +1,15 @@
+LIBRARY WordToGmailMapi
+EXPORTS
+    MAPISendMail
+    MAPISendMailW
+    MAPISendDocuments
+    MAPILogon
+    MAPILogoff
+    MAPIFreeBuffer
+    MAPIFindNext
+    MAPIReadMail
+    MAPISaveMail
+    MAPIDeleteMail
+    MAPIAddress
+    MAPIDetails
+    MAPIResolveName

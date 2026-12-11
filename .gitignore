@@ -1,0 +1,8 @@
+# Build output
+/dist/
+/obj/
+*.zip
+
+# The Google Cloud client file belongs to one installation and must never be committed.
+client.json
+client_secret*.json

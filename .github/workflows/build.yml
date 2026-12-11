@@ -1,0 +1,48 @@
+# Builds and tests on GitHub's own Windows machine, so that the download is produced from
+# exactly the source in this repository. Pushing a tag like v1.0.0 also publishes a release.
+name: Build
+
+on:
+  push:
+    branches: [main]
+    tags: ['v*']
+  pull_request:
+
+permissions:
+  contents: read
+
+jobs:
+  build:
+    runs-on: windows-latest
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with:
+          persist-credentials: false
+      - name: Build and test
+        shell: powershell
+        run: .\build.ps1 -Zip
+      - uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9 # v7.0.2
+        with:
+          name: WordToGmail
+          path: WordToGmail.zip
+          if-no-files-found: error
+
+  release:
+    if: startsWith(github.ref, 'refs/tags/v')
+    needs: build
+    runs-on: ubuntu-latest
+    permissions:
+      contents: write
+    steps:
+      - uses: actions/download-artifact@9000827ccba6bdab643e8b6fd33ac0654aef8333 # v8.0.2
+        with:
+          name: WordToGmail
+      - name: Publish release
+        env:
+          GH_TOKEN: ${{ github.token }}
+          TAG: ${{ github.ref_name }}
+        run: |
+          sha256sum WordToGmail.zip > WordToGmail.zip.sha256
+          gh release create "$TAG" WordToGmail.zip WordToGmail.zip.sha256 \
+            --repo "$GITHUB_REPOSITORY" --title "Word to Gmail $TAG" \
+            --notes "Built by GitHub Actions from the source at this tag. SHA-256: $(cut -d' ' -f1 WordToGmail.zip.sha256)"

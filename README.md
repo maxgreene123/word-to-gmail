@@ -1,0 +1,93 @@
+# Word to Gmail
+
+In Microsoft Word, **Share → Attach a copy instead** normally opens Outlook. With this installed, it opens **Gmail in your browser with a new message and the document already attached**, ready to address and send.
+
+It is deliberately small: about 1,500 lines of code plus tests, no third-party libraries, and nothing running in the background.
+
+## What it can and cannot do
+
+| | |
+|---|---|
+| Password | Never seen and never stored. Sign-in happens on Google's own page in your browser. |
+| Permission requested from Google | One: *"Manage drafts and send emails"* (`gmail.compose`). **It cannot read the inbox** or any existing mail. |
+| What is stored on the PC | One sign-in token in `%LOCALAPPDATA%\WordToGmail\token.bin`, encrypted by Windows so only that Windows user can use it. |
+| Sending | It only ever creates a **draft** and opens it. Nothing is sent until you press Send in Gmail. |
+| Where data goes | Only to Google (`oauth2.googleapis.com` and `gmail.googleapis.com`), over HTTPS. No other server, no analytics, no update checks. |
+| The document | Copied to a private folder for the few seconds it takes to upload, then deleted, whether or not the upload worked. |
+| Program files | Installed in `C:\Program Files\WordToGmail`, which only an administrator can change. |
+
+To take the permission away at any time: open **Word to Gmail** from the Start menu and click **Sign out**, or remove it at <https://myaccount.google.com/connections>.
+
+## How it works
+
+```
+Word ──► WordToGmailMapi.dll ──► WordToGmail.exe ──► Gmail (creates a draft) ──► your browser opens the draft
+         mapi\  (C, ~350 lines)   app\  (C#)
+```
+
+Windows lets one program be the "mail program" that other programs hand attachments to (an old interface called Simple MAPI). `WordToGmailMapi.dll` is that program. It runs inside Word, so it does almost nothing: it copies the document to a private folder and starts `WordToGmail.exe`, which signs in to Google, uploads the draft and opens the browser.
+
+## Setup, part 1: a Google Cloud project (once, about 10 minutes)
+
+Google requires every program that uses Gmail to be registered. You register your own private copy, so no outside developer is ever involved.
+
+**For a Google Workspace account (an address at your own domain):** do this while signed in as that account, or as the Workspace administrator. Menu names in the Google Cloud console change from time to time; the items to find are the same.
+
+1. Go to <https://console.cloud.google.com/> and create a new project, for example "Word to Gmail".
+2. **APIs & Services → Library** → search for **Gmail API** → **Enable**.
+3. **APIs & Services → OAuth consent screen** (also called "Google Auth Platform") → **Get started**:
+   - App name: `Word to Gmail`; support email: yours.
+   - Audience: **Internal**. This means only accounts in your own organisation can ever sign in, there is no "unverified app" warning, and the sign-in does not expire.
+4. **Data access → Add or remove scopes** → add `https://www.googleapis.com/auth/gmail.compose` → Save.
+5. **Clients → Create client** → Application type: **Desktop app** → Create → **Download JSON**.
+6. Rename the downloaded file to **`client.json`**.
+
+If your Workspace administrator restricts third-party apps, they need to mark this app as trusted in the Admin console (Security → API controls).
+
+**For a personal @gmail.com account** the steps are the same, except: Audience is **External**, and afterwards press **Publish app** (otherwise sign-in expires every 7 days). The first sign-in then shows "Google hasn't verified this app": choose **Advanced → Go to Word to Gmail**. That warning is expected for a private app.
+
+Keep `client.json` private. It identifies your Google Cloud project; it is not a password and gives no access to mail by itself.
+
+## Setup, part 2: install
+
+1. Download `WordToGmail.zip` from the [Releases](../../releases) page and extract it (right-click → Extract All).
+2. Put your `client.json` in the extracted folder, next to `Install.cmd`.
+3. Double-click **`Install.cmd`** and approve the Windows prompt. Windows may first show "Windows protected your PC" because the files are not code-signed: choose **More info → Run anyway**.
+4. A small window opens. Click **Sign in to Gmail**, sign in on Google's page, and allow the permission.
+5. Close Word if it was open, and open it again.
+
+`install.ps1` is short and says at the top exactly what it changes. In brief: it copies the program to `C:\Program Files\WordToGmail`, registers it with Windows as a mail program, and makes it **your default mail program for "send as attachment"** (your previous choice is remembered and restored on removal).
+
+## Using it
+
+In Word: **Share → Attach a copy instead → Word document** (or **PDF**). After a few seconds Gmail opens with the message. Add the recipient, write your note, press Send.
+
+Attachments are limited to 25 MB by Gmail.
+
+## Removing it
+
+**Settings → Apps → Installed apps → Word to Gmail → Uninstall**, or run `Uninstall.cmd` in `C:\Program Files\WordToGmail`. This signs out (cancelling the permission at Google), restores the previous default mail program, and deletes the program, its registry entries and its data folder.
+
+## Building from source
+
+Requires only *Visual Studio 2022 Build Tools* with the C++ tools, a Windows SDK and the .NET Framework 4.8 targeting pack. Nothing is downloaded during the build.
+
+```powershell
+.\build.ps1          # builds into .\dist and runs all tests
+.\build.ps1 -Zip     # also creates WordToGmail.zip
+```
+
+Every push is built and tested by GitHub Actions (`.github/workflows/build.yml`), and the zip on the Releases page is produced there from the tagged source, not on anyone's own computer.
+
+| Folder | Contents |
+|---|---|
+| `mapi\` | The DLL that Word loads (C). Built for 64-bit and 32-bit Office. |
+| `app\` | `WordToGmail.exe` (C#, .NET Framework 4.8, which is part of Windows 10 and 11). |
+| `install\` | Install and uninstall scripts. |
+| `tests\` | Tests for both parts; run by `build.ps1`. |
+
+## Known limits
+
+- The files are not code-signed, so Windows shows a warning at install.
+- Works with the desktop version of Word (and other programs that use "send as attachment", such as Excel). It does not affect Word's link-sharing through OneDrive.
+- The link that opens a draft directly in Gmail's compose window is not an officially documented Google feature. If Google changes it, the message will still be in Gmail's **Drafts** folder.
