@@ -46,6 +46,8 @@ If your Workspace administrator restricts third-party apps, they need to mark th
 
 **For a personal @gmail.com account** the steps are the same, except: Audience is **External**, and afterwards press **Publish app** (otherwise sign-in expires every 7 days). The first sign-in then shows "Google hasn't verified this app": choose **Advanced → Go to Word to Gmail**. That warning is expected for a private app.
 
+**If sign-in says "Access blocked: Word to Gmail has not completed the Google verification process" (Error 403: access_denied):** the project's Audience is External and still in *Testing*, and the account signing in is not on its list of test users. In the Google Cloud console open **Google Auth Platform → Audience** and either press **Publish app** (recommended: sign-in then works for any account and does not expire), or add the address under **Test users** (sign-in then has to be repeated every 7 days). Then click Sign in again.
+
 Keep `client.json` private. It identifies your Google Cloud project; it is not a password and gives no access to mail by itself. The program only reads two values from it and always signs in at Google's own fixed addresses, so the file cannot send a sign-in anywhere else.
 
 ## Setup, part 2: install
