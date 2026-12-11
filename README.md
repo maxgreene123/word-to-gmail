@@ -14,7 +14,7 @@ It is deliberately small: about 1,500 lines of code plus tests, no third-party l
 | Sending | It only ever creates a **draft** and opens it. Nothing is sent until you press Send in Gmail. |
 | Where data goes | Only to Google (`oauth2.googleapis.com` and `gmail.googleapis.com`), over HTTPS. No other server, no analytics, no update checks. |
 | The document | Copied to a private folder for the few seconds it takes to upload, then deleted, whether or not the upload worked. |
-| Program files | Installed in `C:\Program Files\WordToGmail`, which only an administrator can change. |
+| Installation | Everything goes into `Documents\Word to Gmail` and applies to your Windows account only. No administrator rights are used and nothing system-wide is changed. |
 
 To take the permission away at any time: open **Word to Gmail** from the Start menu and click **Sign out**, or remove it at <https://myaccount.google.com/connections>.
 
@@ -51,12 +51,16 @@ Keep `client.json` private. It identifies your Google Cloud project; it is not a
 ## Setup, part 2: install
 
 1. Download `WordToGmail.zip` from the [Releases](../../releases) page and extract it (right-click → Extract All).
-2. Put your `client.json` in a folder called **`Word to Gmail`** inside **Documents** (so the file is `Documents\Word to Gmail\client.json`). Create the folder if it is not there yet.
-3. Double-click **`Install.cmd`** and approve the Windows prompt. Windows may first show "Windows protected your PC" because the files are not code-signed: choose **More info → Run anyway**.
-4. A small window opens. Click **Sign in to Gmail**, sign in on Google's page, and allow the permission. (If `client.json` was not in place yet, the installer opens the `Documents\Word to Gmail` folder instead: put the file there, then open **Word to Gmail** from the Start menu.)
+2. Put your `client.json` in the extracted folder, next to `Install.cmd`.
+3. Double-click **`Install.cmd`**. Windows may show "Windows protected your PC" because the files are not code-signed: choose **More info → Run anyway**. There is no administrator prompt.
+4. A small window opens. Click **Sign in to Gmail**, sign in on Google's page, and allow the permission.
+
+The installer copies everything, including `client.json`, into **`Documents\Word to Gmail`**; the extracted folder can be deleted afterwards. If you run it without a `client.json`, it opens `Documents\Word to Gmail` so you can put the file there, and you then sign in from **Word to Gmail** in the Start menu.
 5. Close Word if it was open, and open it again.
 
-`install.ps1` is short and says at the top exactly what it changes. In brief: it copies the program to `C:\Program Files\WordToGmail`, registers it with Windows as a mail program, and makes it **your default mail program for "send as attachment"** (your previous choice is remembered and restored on removal).
+`install.ps1` is short and says at the top exactly what it changes. In brief: it copies the program to `Documents\Word to Gmail`, registers it for your Windows account as a mail program, and makes it **your default mail program for "send as attachment"** (your previous choice is remembered and restored on removal). It picks the 64-bit or 32-bit DLL to match the Word that is installed.
+
+Because the program lives in your Documents folder, do not move, rename or delete that folder: Word would no longer find it. If Documents is backed up by OneDrive, the folder is backed up with it, which does no harm.
 
 ## Using it
 
@@ -66,7 +70,7 @@ Attachments are limited to 25 MB by Gmail.
 
 ## Removing it
 
-**Settings → Apps → Installed apps → Word to Gmail → Uninstall**, or run `Uninstall.cmd` in `C:\Program Files\WordToGmail`. This signs out (cancelling the permission at Google), restores the previous default mail program, and deletes the program, its registry entries and its data folder. The `Documents\Word to Gmail` folder with your `client.json` is yours and is left alone; delete it yourself if you no longer want it.
+**Settings → Apps → Installed apps → Word to Gmail → Uninstall**, or run `Uninstall.cmd` in `Documents\Word to Gmail`. This signs out (cancelling the permission at Google), restores the previous default mail program, and deletes the program, its registry entries and its data folder. Your `client.json` is left in `Documents\Word to Gmail`; delete it yourself if you no longer want it.
 
 ## Building from source
 
@@ -89,5 +93,7 @@ Every push is built and tested by GitHub Actions (`.github/workflows/build.yml`)
 ## Known limits
 
 - The files are not code-signed, so Windows shows a warning at install.
+- The program files are in Documents, which any program running under your account can change (a folder under Program Files would need an administrator). In exchange, installing needs no administrator rights and touches nothing outside your account.
+- It is installed for one Windows account. Another person using the same PC runs `Install.cmd` under their own account.
 - Works with the desktop version of Word (and other programs that use "send as attachment", such as Excel). It does not affect Word's link-sharing through OneDrive.
 - The link that opens a draft directly in Gmail's compose window is not an officially documented Google feature. If Google changes it, the message will still be in Gmail's **Drafts** folder.
