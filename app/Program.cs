@@ -60,6 +60,9 @@ namespace WordToGmail
             try
             {
                 MailRequest mail = MailRequest.Load(folder);
+                // Word proposes the file name as the subject. The subject is left empty instead,
+                // for the person to write; the attachment keeps its file name.
+                mail.Subject = "";
 
                 long total = 0;
                 foreach (Attachment attachment in mail.Attachments) total += attachment.Size;

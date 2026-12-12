@@ -71,7 +71,7 @@ Because the program lives in your Documents folder, do not move, rename or delet
 
 ## Using it
 
-In Word: **Share → Attach a copy instead → Word document** (or **PDF**). After a few seconds Gmail opens with the message. Add the recipient, write your note, press Send.
+In Word: **Share → Attach a copy instead → Word document** (or **PDF**). After a few seconds Gmail opens with the message. The subject is left empty for you to fill in. Add the recipient, the subject and your note, then press Send.
 
 Your Gmail signature (the one set in Gmail's settings for new messages) is added at the bottom automatically. If you signed in with an earlier version, sign out and sign in again once to allow this.
 
