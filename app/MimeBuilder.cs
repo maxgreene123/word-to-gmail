@@ -2,7 +2,9 @@ using System;
 using System.Collections.Generic;
 using System.Globalization;
 using System.IO;
+using System.Net;
 using System.Text;
+using System.Text.RegularExpressions;
 
 namespace WordToGmail
 {
@@ -39,9 +41,22 @@ namespace WordToGmail
 
             string body = mail.Body.Replace("\r\n", "\n").Replace('\r', '\n').Replace("\n", "\r\n");
             text.Append("--").Append(boundary).Append("\r\n");
-            text.Append("Content-Type: text/plain; charset=UTF-8\r\n");
-            text.Append("Content-Transfer-Encoding: base64\r\n\r\n");
-            text.Append(Base64(Encoding.UTF8.GetBytes(body))).Append("\r\n");
+            if (string.IsNullOrEmpty(mail.SignatureHtml))
+            {
+                AppendTextPart(text, "text/plain", body);
+            }
+            else
+            {
+                // With a signature the message text is given twice, as email requires: once plain
+                // and once formatted. Gmail shows the formatted one.
+                string inner = "wordtogmail_text_" + Guid.NewGuid().ToString("N");
+                text.Append("Content-Type: multipart/alternative; boundary=\"").Append(inner).Append("\"\r\n\r\n");
+                text.Append("--").Append(inner).Append("\r\n");
+                AppendTextPart(text, "text/plain", body + "\r\n\r\n-- \r\n" + PlainText(mail.SignatureHtml));
+                text.Append("--").Append(inner).Append("\r\n");
+                AppendTextPart(text, "text/html", Html(body, mail.SignatureHtml));
+                text.Append("--").Append(inner).Append("--\r\n");
+            }
             Flush(output, text);
 
             foreach (Attachment attachment in mail.Attachments)
@@ -61,6 +76,35 @@ namespace WordToGmail
             Flush(output, text);
             output.Position = 0;
             return output;
+        }
+
+        static void AppendTextPart(StringBuilder text, string type, string content)
+        {
+            text.Append("Content-Type: ").Append(type).Append("; charset=UTF-8\r\n");
+            text.Append("Content-Transfer-Encoding: base64\r\n\r\n");
+            text.Append(Base64(Encoding.UTF8.GetBytes(content))).Append("\r\n");
+        }
+
+        /// <summary>
+        /// The message as Gmail's own editor would lay it out: the text, an empty line to type
+        /// on, then the signature marked the way Gmail marks it, so that Gmail treats it as the
+        /// signature (and can swap it if another one is chosen in the message window).
+        /// </summary>
+        public static string Html(string body, string signatureHtml)
+        {
+            string bodyHtml = WebUtility.HtmlEncode(body).Replace("\r\n", "<br>");
+            return "<div dir=\"ltr\"><div>" + (bodyHtml.Length > 0 ? bodyHtml : "<br>") + "</div><div><br></div>"
+                + "<span class=\"gmail_signature_prefix\">-- </span><br>"
+                + "<div dir=\"ltr\" class=\"gmail_signature\" data-smartmail=\"gmail_signature\">" + signatureHtml + "</div></div>";
+        }
+
+        /// <summary>A readable plain-text version of the signature for mail programs that do not show formatting.</summary>
+        public static string PlainText(string html)
+        {
+            string text = Regex.Replace(html, @"<\s*(br|/div|/p|/tr|/li|/h[1-6])\b[^>]*>", "\n", RegexOptions.IgnoreCase);
+            text = WebUtility.HtmlDecode(Regex.Replace(text, "<[^>]+>", ""));
+            text = Regex.Replace(text.Replace("\r", ""), @"[ \t\u00a0]*\n[ \t\u00a0]*", "\n");
+            return Regex.Replace(text, "\n{3,}", "\n\n").Trim().Replace("\n", "\r\n");
         }
 
         static void AppendAddresses(StringBuilder text, string header, List<string> addresses)

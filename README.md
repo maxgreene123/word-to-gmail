@@ -9,7 +9,7 @@ It is deliberately small: about 1,500 lines of code plus tests, no third-party l
 | | |
 |---|---|
 | Password | Never seen and never stored. Sign-in happens on Google's own page in your browser. |
-| Permission requested from Google | One: *"Manage drafts and send emails"* (`gmail.compose`). **It cannot read the inbox** or any existing mail. |
+| Permissions requested from Google | Two. *"Manage drafts and send emails"* (`gmail.compose`), which it needs to create the draft. And *"See, edit, create or change your email settings and filters"* (`gmail.settings.basic`), which it uses for one thing only: reading your Gmail signature so it can be put at the bottom of the message. Google offers no narrower permission for reading a signature; this one would also allow changing settings, which the program never does. You can leave its box unticked when signing in: everything works, just without the signature. **Neither permission can read the inbox** or any existing mail. |
 | What is stored on the PC | One sign-in token in `%LOCALAPPDATA%\WordToGmail\token.bin`, encrypted by Windows so only that Windows user can use it. |
 | Sending | It only ever creates a **draft** and opens it. Nothing is sent until you press Send in Gmail. |
 | Where data goes | Only to Google (`oauth2.googleapis.com` and `gmail.googleapis.com`), over HTTPS. No other server, no analytics, no update checks. |
@@ -38,7 +38,7 @@ Google requires every program that uses Gmail to be registered. You register you
 3. **APIs & Services → OAuth consent screen** (also called "Google Auth Platform") → **Get started**:
    - App name: `Word to Gmail`; support email: yours.
    - Audience: **Internal**. This means only accounts in your own organisation can ever sign in, there is no "unverified app" warning, and the sign-in does not expire.
-4. **Data access → Add or remove scopes** → add `https://www.googleapis.com/auth/gmail.compose` → Save.
+4. **Data access → Add or remove scopes** → add `https://www.googleapis.com/auth/gmail.compose` and `https://www.googleapis.com/auth/gmail.settings.basic` → Save.
 5. **Clients → Create client** → Application type: **Desktop app** → Create → **Download JSON**.
 6. Rename the downloaded file to **`client.json`**.
 
@@ -60,7 +60,7 @@ Keep `client.json` private. It identifies your Google Cloud project; it is not a
 1. Download `WordToGmail.zip` from the [Releases](../../releases) page and extract it (right-click → Extract All).
 2. Put your `client.json` in the extracted folder, next to `Install.cmd`.
 3. Double-click **`Install.cmd`**. Windows may show "Windows protected your PC" because the files are not code-signed: choose **More info → Run anyway**. There is no administrator prompt.
-4. A small window opens. Click **Sign in to Gmail**, sign in on Google's page, and allow the permission.
+4. A small window opens. Click **Sign in to Gmail**, sign in on Google's page, and allow the two permissions (tick both boxes if Google shows boxes).
 
 The installer copies everything, including `client.json`, into **`Documents\Word to Gmail`**; the extracted folder can be deleted afterwards. If you run it without a `client.json`, it opens `Documents\Word to Gmail` so you can put the file there, and you then sign in from **Word to Gmail** in the Start menu.
 5. Close Word if it was open, and open it again.
@@ -72,6 +72,8 @@ Because the program lives in your Documents folder, do not move, rename or delet
 ## Using it
 
 In Word: **Share → Attach a copy instead → Word document** (or **PDF**). After a few seconds Gmail opens with the message. Add the recipient, write your note, press Send.
+
+Your Gmail signature (the one set in Gmail's settings for new messages) is added at the bottom automatically. If you signed in with an earlier version, sign out and sign in again once to allow this.
 
 Attachments are limited to 25 MB by Gmail.
 

@@ -22,6 +22,7 @@ namespace WordToGmail.Tests
             Run("outbox folder check", TestOutboxValidation);
             Run("request folder", TestRequestFolder);
             Run("draft link", TestDraftUrl);
+            Run("signature", TestSignature);
             Run("browser allow-list", TestBrowserAllowList);
             Run("sign-in challenge", TestChallenge);
             Console.WriteLine(failures == 0 ? "All tests passed." : failures + " test(s) FAILED.");
@@ -164,13 +165,68 @@ namespace WordToGmail.Tests
 
         static void TestDraftUrl()
         {
-            Equal("https://mail.google.com/mail/u/?authuser=anna%40example.com#drafts?compose=18c2f0a9b3d4e5f6",
-                Gmail.DraftUrl("anna@example.com", "18c2f0a9b3d4e5f6"));
-            // Anything that is not a plain id is left out of the link.
-            Equal("https://mail.google.com/mail/u/?authuser=anna%40example.com#drafts",
-                Gmail.DraftUrl("anna@example.com", "abc&next=https://evil.example"));
-            Equal("https://mail.google.com/mail/u/?authuser=anna%40example.com#drafts",
-                Gmail.DraftUrl("anna@example.com", null));
+            // A real pair of ids and the code Gmail itself showed for that draft.
+            const string token = "CqMvqmcrfQLVcDMHlFCgzvWpcdxmvKVQVmkXDqwPkFkQjHltWvZVMXFRFWFPfTqwxMptXhlTSvB";
+            Equal(token, Gmail.ComposeToken("1a26785e4a93f620", "r-3510176454646271542"));
+            const string drafts = "https://mail.google.com/mail/u/?authuser=anna%40example.com#drafts";
+            Equal(drafts + "?compose=" + token, Gmail.DraftUrl("anna@example.com",
+                new Draft { Id = "r-3510176454646271542", MessageId = "1a26785e4a93f620", ThreadId = "1a26785e4a93f620" }));
+
+            // An unexpected draft id: fall back to the older link with the plain message id.
+            Equal(drafts + "?compose=18c2f0a9b3d4e5f6", Gmail.DraftUrl("anna@example.com",
+                new Draft { Id = "something-new", MessageId = "18c2f0a9b3d4e5f6", ThreadId = "18c2f0a9b3d4e5f6" }));
+            // Anything that is not a plain id is left out of the link altogether.
+            Equal(drafts, Gmail.DraftUrl("anna@example.com",
+                new Draft { Id = "r-1&x=y", MessageId = "abc&next=https://evil.example", ThreadId = "zz" }));
+            Equal(drafts, Gmail.DraftUrl("anna@example.com", new Draft()));
+        }
+
+        static void TestSignature()
+        {
+            // Which signature is used: the default "send mail as" address, else the primary one.
+            var primary = new Dictionary<string, object> { { "sendAsEmail", "a@example.com" }, { "isPrimary", true }, { "signature", "<div>Primary</div>" } };
+            var other = new Dictionary<string, object> { { "sendAsEmail", "b@example.com" }, { "isDefault", true }, { "signature", "<div>Default</div>" } };
+            var none = new Dictionary<string, object> { { "sendAsEmail", "c@example.com" }, { "isPrimary", true }, { "signature", "" } };
+            Equal("<div>Default</div>", Gmail.PickSignature(new Dictionary<string, object> { { "sendAs", new object[] { primary, other } } }));
+            Equal("<div>Primary</div>", Gmail.PickSignature(new Dictionary<string, object> { { "sendAs", new object[] { primary } } }));
+            Equal(null, Gmail.PickSignature(new Dictionary<string, object> { { "sendAs", new object[] { none } } }));
+            Equal(null, Gmail.PickSignature(new Dictionary<string, object>()));
+            Equal(null, Gmail.PickSignature(Json.Parse("{\"sendAs\":\"unexpected\"}")));
+            Equal("<b>J</b>", Gmail.PickSignature(Json.Parse("{\"sendAs\":[{\"isPrimary\":true,\"isDefault\":true,\"signature\":\"<b>J</b>\"}]}")));
+
+            const string signature = "<div><b>Jane Doe</b></div><div>Doe &amp; Partners<br>Tel: 555-0100</div>";
+            Equal("Jane Doe\r\nDoe & Partners\r\nTel: 555-0100", MimeBuilder.PlainText(signature));
+            string html = MimeBuilder.Html("a < b\r\nnext", signature);
+            True(html.Contains("<div>a &lt; b<br>next</div>"), "message text must be escaped: " + html);
+            True(html.Contains("class=\"gmail_signature\" data-smartmail=\"gmail_signature\">" + signature + "</div>"), "signature block");
+
+            // A whole email with a signature: plain and formatted text first, then the attachment.
+            string folder = NewTempFolder();
+            try
+            {
+                string file = Path.Combine(folder, "doc.docx");
+                File.WriteAllBytes(file, new byte[] { 1, 2, 3 });
+                var mail = new MailRequest { Subject = "s", Body = "", SignatureHtml = signature };
+                mail.Attachments.Add(new Attachment(file));
+                string text;
+                using (MemoryStream stream = MimeBuilder.Build(mail)) text = Encoding.ASCII.GetString(stream.ToArray());
+                string outer = Regex.Match(text, "multipart/mixed; boundary=\"([^\"]+)\"").Groups[1].Value;
+                string inner = Regex.Match(text, "multipart/alternative; boundary=\"([^\"]+)\"").Groups[1].Value;
+                True(outer.Length > 0 && inner.Length > 0 && outer != inner, "two different boundaries");
+                string[] parts = text.Split(new[] { "--" + outer }, StringSplitOptions.None);
+                Equal(4, parts.Length);                       // headers, text block, attachment, closing
+                string[] texts = parts[1].Split(new[] { "--" + inner }, StringSplitOptions.None);
+                Equal(4, texts.Length);                       // block header, plain, formatted, closing
+                True(texts[1].Contains("Content-Type: text/plain; charset=UTF-8"), "plain part");
+                Equal("\r\n\r\n-- \r\nJane Doe\r\nDoe & Partners\r\nTel: 555-0100", Encoding.UTF8.GetString(PartBody(texts[1])));
+                True(texts[2].Contains("Content-Type: text/html; charset=UTF-8"), "formatted part");
+                Equal(MimeBuilder.Html("", signature), Encoding.UTF8.GetString(PartBody(texts[2])));
+                Equal(3, PartBody(parts[2]).Length);
+            }
+            finally
+            {
+                Directory.Delete(folder, true);
+            }
         }
 
         static void TestBrowserAllowList()

@@ -23,6 +23,9 @@ namespace WordToGmail
     sealed class MailRequest
     {
         public string Subject = "", Body = "";
+
+        /// <summary>The person's Gmail signature as HTML, or null for none.</summary>
+        public string SignatureHtml;
         public List<string> To = new List<string>(), Cc = new List<string>(), Bcc = new List<string>();
         public List<Attachment> Attachments = new List<Attachment>();
 

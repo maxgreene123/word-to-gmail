@@ -29,6 +29,12 @@ namespace WordToGmail
         public static string RefreshToken { get { return Load().Text("refresh_token"); } }
         public static string Email { get { return Load().Text("email"); } }
 
+        /// <summary>True if the person also allowed reading the Gmail signature when signing in.</summary>
+        public static bool CanReadSignature
+        {
+            get { return Array.IndexOf((Load().Text("scope") ?? "").Split(' '), GoogleAuth.SignatureScope) >= 0; }
+        }
+
         static Dictionary<string, object> Load()
         {
             try
@@ -41,9 +47,9 @@ namespace WordToGmail
             catch (IOException) { return null; }
         }
 
-        public static void Save(string refreshToken, string email)
+        public static void Save(string refreshToken, string email, string scope)
         {
-            string json = Json.Write(new Dictionary<string, object> { { "refresh_token", refreshToken }, { "email", email } });
+            string json = Json.Write(new Dictionary<string, object> { { "refresh_token", refreshToken }, { "email", email }, { "scope", scope } });
             byte[] secret = ProtectedData.Protect(Encoding.UTF8.GetBytes(json), null, DataProtectionScope.CurrentUser);
             Directory.CreateDirectory(AppPaths.DataFolder);
             File.WriteAllBytes(AppPaths.TokenFile, secret);
@@ -63,8 +69,16 @@ namespace WordToGmail
         const string TokenEndpoint = "https://oauth2.googleapis.com/token";
         const string RevokeEndpoint = "https://oauth2.googleapis.com/revoke";
 
-        /// <summary>The single permission requested: create drafts and send. It cannot read the inbox.</summary>
+        /// <summary>The permission the program cannot work without: create drafts and send. It cannot read the inbox.</summary>
         public const string Scope = "https://www.googleapis.com/auth/gmail.compose";
+
+        /// <summary>
+        /// A second, optional permission, used for one thing only: reading the person's Gmail
+        /// signature so that it can be put at the bottom of the draft. (Google has no narrower
+        /// permission for that; this one would also allow changing Gmail settings, which this
+        /// program never does.) Without it everything works, just without the signature.
+        /// </summary>
+        public const string SignatureScope = "https://www.googleapis.com/auth/gmail.settings.basic";
 
         static readonly TimeSpan SignInTimeout = TimeSpan.FromMinutes(5);
 
@@ -111,7 +125,7 @@ namespace WordToGmail
                 Browser.Open(AuthPage + "?response_type=code&access_type=offline&prompt=consent"
                     + "&client_id=" + Uri.EscapeDataString(client.Id)
                     + "&redirect_uri=" + Uri.EscapeDataString(redirect)
-                    + "&scope=" + Uri.EscapeDataString(Scope)
+                    + "&scope=" + Uri.EscapeDataString(Scope + " " + SignatureScope)
                     + "&state=" + state
                     + "&code_challenge=" + Challenge(verifier) + "&code_challenge_method=S256");
                 status.Report("Sign in to Google in the browser window that just opened.\nThis is only needed once.");
@@ -131,12 +145,13 @@ namespace WordToGmail
                 "grant_type", "authorization_code", "code", code, "redirect_uri", redirect, "code_verifier", verifier);
             string accessToken = RequireText(token, "access_token"), refreshToken = RequireText(token, "refresh_token");
 
-            if (Array.IndexOf((token.Text("scope") ?? "").Split(' '), Scope) < 0)
+            string granted = token.Text("scope") ?? "";
+            if (Array.IndexOf(granted.Split(' '), Scope) < 0)
                 throw new UserMessageException(
-                    "Google did not give permission to create drafts. Please sign in again and leave the Gmail box ticked.");
+                    "Google did not give permission to create drafts. Please sign in again and leave the box for drafts ticked.");
 
             string email = await Gmail.GetEmailAsync(accessToken, cancel);
-            TokenStore.Save(refreshToken, email);
+            TokenStore.Save(refreshToken, email, granted);
             return new Session(accessToken, email);
         }
 

@@ -69,17 +69,23 @@ namespace WordToGmail
                         total / 1e6));
 
                 Session session = await GoogleAuth.GetSessionAsync(status, cancel);
+                mail.SignatureHtml = await Gmail.GetSignatureAsync(session.AccessToken, cancel);
 
                 status.Report("Creating your Gmail message…");
-                string messageId;
+                Draft draft;
                 // Built off the window's thread, so a large document does not freeze the window.
                 using (MemoryStream email = await Task.Run(() => MimeBuilder.Build(mail), cancel))
-                    messageId = await Gmail.CreateDraftAsync(session.AccessToken, email, cancel);
+                    draft = await Gmail.CreateDraftAsync(session.AccessToken, email, cancel);
 
                 status.Report("Opening Gmail…");
                 try
                 {
-                    Browser.Open(Gmail.DraftUrl(session.Email, messageId));
+                    // Windows only lets the program in front hand the front to another one. So: come
+                    // to the front, open the browser, and stay until the browser has taken over.
+                    // Leaving at once would put Word back in front and the browser behind it.
+                    Ui.ComeToFront();
+                    Browser.Open(Gmail.DraftUrl(session.Email, draft));
+                    await Ui.WaitForAnotherWindowAsync(TimeSpan.FromSeconds(6));
                 }
                 catch (UserMessageException ex)
                 {

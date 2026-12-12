@@ -1,5 +1,6 @@
 using System;
 using System.Drawing;
+using System.Runtime.InteropServices;
 using System.Threading;
 using System.Threading.Tasks;
 using System.Windows.Forms;
@@ -53,6 +54,51 @@ namespace WordToGmail
             return (int)Math.Round(pixels * scale);
         }
 
+        /// <summary>The "working" window while one is showing.</summary>
+        public static Form Progress;
+
+        /// <summary>Puts the "working" window in front and lets the next program started take the front from it.</summary>
+        public static void ComeToFront()
+        {
+            Form form = Progress;
+            if (form == null || form.IsDisposed) return;
+            form.TopMost = false;                       // so the browser can cover it
+            IntPtr front = GetForegroundWindow();
+            if (front != form.Handle)
+            {
+                // Windows refuses a plain request from a program that is not in front; joining the
+                // input queue of the one that is (usually Word) makes the request acceptable.
+                uint unused, other = GetWindowThreadProcessId(front, out unused), mine = GetCurrentThreadId();
+                bool joined = other != 0 && other != mine && AttachThreadInput(mine, other, true);
+                BringWindowToTop(form.Handle);
+                SetForegroundWindow(form.Handle);
+                if (joined) AttachThreadInput(mine, other, false);
+            }
+            AllowSetForegroundWindow(-1);               // -1: any program may take the front next
+        }
+
+        /// <summary>Waits until a window of another program is in front, or the time is up.</summary>
+        public static async Task WaitForAnotherWindowAsync(TimeSpan limit)
+        {
+            uint me = (uint)System.Diagnostics.Process.GetCurrentProcess().Id;
+            DateTime end = DateTime.UtcNow + limit;
+            while (DateTime.UtcNow < end)
+            {
+                await Task.Delay(100);
+                uint owner;
+                IntPtr front = GetForegroundWindow();
+                if (front != IntPtr.Zero && GetWindowThreadProcessId(front, out owner) != 0 && owner != me) return;
+            }
+        }
+
+        [DllImport("user32.dll")] static extern IntPtr GetForegroundWindow();
+        [DllImport("user32.dll")] static extern bool SetForegroundWindow(IntPtr window);
+        [DllImport("user32.dll")] static extern bool BringWindowToTop(IntPtr window);
+        [DllImport("user32.dll")] static extern bool AllowSetForegroundWindow(int processId);
+        [DllImport("user32.dll")] static extern uint GetWindowThreadProcessId(IntPtr window, out uint processId);
+        [DllImport("user32.dll")] static extern bool AttachThreadInput(uint thread, uint attachTo, bool attach);
+        [DllImport("kernel32.dll")] static extern uint GetCurrentThreadId();
+
         public static Point At(int x, int y) { return new Point(Scale(x), Scale(y)); }
         public static Size Area(int width, int height) { return new Size(Scale(width), Scale(height)); }
     }
@@ -90,6 +136,7 @@ namespace WordToGmail
         protected override async void OnShown(EventArgs e)
         {
             base.OnShown(e);
+            Ui.Progress = this;
             Activate();
             // Always-on-top only long enough to appear in front of Word; after that it must not
             // sit over the browser while the person signs in to Google.
@@ -105,6 +152,7 @@ namespace WordToGmail
                 Error = ex;
             }
             finished = true;
+            Ui.Progress = null;
             Close();
         }
 
@@ -206,7 +254,8 @@ namespace WordToGmail
                 : "Off: Word uses the mail program it used before.";
             turnOn.Visible = installed && !on;
             turnOff.Visible = installed && on;
-            note.Text = message;
+            note.Text = message != "" || email == null || TokenStore.CanReadSignature ? message
+                : "To have your Gmail signature added to messages: sign out, then sign in again.";
         }
     }
 }
