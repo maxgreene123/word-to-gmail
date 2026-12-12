@@ -72,10 +72,10 @@ namespace WordToGmail
                 mail.SignatureHtml = await Gmail.GetSignatureAsync(session.AccessToken, cancel);
 
                 status.Report("Creating your Gmail message…");
-                Draft draft;
+                string draftThread;
                 // Built off the window's thread, so a large document does not freeze the window.
                 using (MemoryStream email = await Task.Run(() => MimeBuilder.Build(mail), cancel))
-                    draft = await Gmail.CreateDraftAsync(session.AccessToken, email, cancel);
+                    draftThread = await Gmail.CreateDraftAsync(session.AccessToken, email, cancel);
 
                 status.Report("Opening Gmail…");
                 try
@@ -84,7 +84,7 @@ namespace WordToGmail
                     // to the front, open the browser, and stay until the browser has taken over.
                     // Leaving at once would put Word back in front and the browser behind it.
                     Ui.ComeToFront();
-                    Browser.Open(Gmail.DraftUrl(session.Email, draft));
+                    Browser.Open(Gmail.DraftUrl(session.Email, draftThread));
                     await Ui.WaitForAnotherWindowAsync(TimeSpan.FromSeconds(6));
                 }
                 catch (UserMessageException ex)

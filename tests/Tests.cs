@@ -165,22 +165,13 @@ namespace WordToGmail.Tests
 
         static void TestDraftUrl()
         {
-            // A real pair of ids and the code Gmail itself showed for that draft.
-            const string token = "CqMvqmcrfQLVcDMHlFCgzvWpcdxmvKVQVmkXDqwPkFkQjHltWvZVMXFRFWFPfTqwxMptXhlTSvB";
-            Equal(token, Gmail.ComposeToken("1a26785e4a93f620", "r-3510176454646271542"));
             const string drafts = "https://mail.google.com/mail/u/?authuser=anna%40example.com#drafts";
-            Equal(drafts + "?compose=" + token, Gmail.DraftUrl("anna@example.com",
-                new Draft { Id = "r-3510176454646271542", MessageId = "1a26785e4a93f620", ThreadId = "1a26785e4a93f620" }));
-
-            // An unexpected draft id: fall back to the older link with the plain message id.
-            Equal(drafts + "?compose=18c2f0a9b3d4e5f6", Gmail.DraftUrl("anna@example.com",
-                new Draft { Id = "something-new", MessageId = "18c2f0a9b3d4e5f6", ThreadId = "18c2f0a9b3d4e5f6" }));
-            // Anything that is not a plain id is left out of the link altogether.
-            Equal(drafts, Gmail.DraftUrl("anna@example.com",
-                new Draft { Id = "r-1&x=y", MessageId = "abc&next=https://evil.example", ThreadId = "zz" }));
-            Equal(drafts, Gmail.DraftUrl("anna@example.com", new Draft()));
+            Equal(drafts + "/1a267d3537d3203f", Gmail.DraftUrl("anna@example.com", "1a267d3537d3203f"));
+            // Anything that is not a plain id is left out of the link.
+            Equal(drafts, Gmail.DraftUrl("anna@example.com", "abc&next=https://evil.example"));
+            Equal(drafts, Gmail.DraftUrl("anna@example.com", "1a267d3537d3203f/../x"));
+            Equal(drafts, Gmail.DraftUrl("anna@example.com", null));
         }
-
         static void TestSignature()
         {
             // Which signature is used: the default "send mail as" address, else the primary one.

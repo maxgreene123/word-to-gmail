@@ -39,7 +39,7 @@ foreach ($arch in 'x64', 'x86') {
 
 # --- WordToGmail.exe (.NET Framework 4.8, part of Windows 10 and 11) ---
 $references = 'mscorlib', 'System', 'System.Core', 'System.Net.Http', 'System.Web.Extensions',
-    'System.Security', 'System.Numerics', 'System.Windows.Forms', 'System.Drawing' | ForEach-Object { "/reference:$framework\$_.dll" }
+    'System.Security', 'System.Windows.Forms', 'System.Drawing' | ForEach-Object { "/reference:$framework\$_.dll" }
 $common = @('/nologo', '/noconfig', '/nostdlib+', '/optimize+', '/deterministic+', '/warnaserror+', '/platform:anycpu', '/codepage:65001') + $references
 $appSources = (Get-ChildItem "$root\app\*.cs").FullName
 
