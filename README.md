@@ -113,3 +113,7 @@ Every push is built and tested by GitHub Actions (`.github/workflows/build.yml`)
 - It is installed for one Windows account. Another person using the same PC runs `Install.cmd` under their own account.
 - Works with the desktop version of Word (and other programs that use "send as attachment", such as Excel). It does not affect Word's link-sharing through OneDrive.
 - The link that opens a draft directly in Gmail's compose window is not an officially documented Google feature. If Google changes it, the message will still be in Gmail's **Drafts** folder.
+
+## License
+
+Copyright (C) 2026 Max Greene. Word to Gmail is free software: you can redistribute it and/or modify it under the terms of the GNU General Public License as published by the Free Software Foundation, either version 3 of the License, or (at your option) any later version. See [LICENSE](LICENSE).
